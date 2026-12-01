@@ -68,6 +68,9 @@ pub enum Cmd {
     },
     Worktrees {
         name: Option<String>,
+        /// List ignored files left in each linked Worktree
+        #[arg(long)]
+        ignored: bool,
     },
     Prune {
         target: Option<String>,
@@ -75,6 +78,9 @@ pub enum Cmd {
         yes: bool,
         #[arg(long)]
         force: bool,
+        /// List ignored files removed with each Worktree
+        #[arg(long)]
+        ignored: bool,
     },
     #[command(hide = true)]
     Completions {

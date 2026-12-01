@@ -5,7 +5,7 @@ use std::fs;
 
 use picore_core::config::Config;
 use picore_core::model::{Project, ProjectId};
-use picore_core::prune::{Blocker, MergeState, Reason, Verdict, assess, remove};
+use picore_core::prune::{Blocker, MergeState, Reason, Verdict, assess, assess_project, remove};
 use picore_core::refresh::scan;
 use support::TestRepo;
 
@@ -143,18 +143,24 @@ fn stale_flag_uses_stale_days() {
 }
 
 #[test]
-fn merged_with_ignored_files_is_kept() {
+fn merged_with_ignored_files_is_prunable_and_lists_them() {
     let r = TestRepo::new();
-    r.write(".gitignore", "*.key\n");
+    r.write(".gitignore", "*.key\ngen/\n");
     r.commit("ignore");
-    let wt = r.tmp().join("wt");
-    r.add_worktree(&wt, "feat");
-    r.write("next.txt", "x");
-    r.commit("next");
+    let wt = feat_worktree(&r);
+    merge_feat(&r);
     fs::write(wt.join("secret.key"), "k").unwrap();
+    fs::create_dir_all(wt.join("gen")).unwrap();
+    fs::write(wt.join("gen/a.js"), "x").unwrap();
     let p = project(&r);
     let a = assess(&p, linked(&p), &Config::default(), now());
-    assert_eq!(a.verdict, Verdict::Kept(Blocker::IgnoredFiles));
+    assert_eq!(a.verdict, Verdict::Prunable(Reason::Merged));
+    assert!(a.ignored.is_empty());
+    let listed = assess_project(&p, &Config::default(), true);
+    let linked_a = listed.iter().find(|x| x.path == a.path).unwrap();
+    assert_eq!(linked_a.ignored, ["gen/", "secret.key"]);
+    remove(&p, &a, false).unwrap();
+    assert!(!wt.exists());
 }
 
 #[test]
@@ -379,7 +385,7 @@ fn nested_repo_in_rebuildable_dir_is_kept() {
     let nested = wt.join("build/somerepo");
     fs::create_dir_all(&nested).unwrap();
     r.run_in(&nested, &["init", "-q"]);
-    assert_eq!(verdict_of(&r), Verdict::Kept(Blocker::IgnoredFiles));
+    assert_eq!(verdict_of(&r), Verdict::Kept(Blocker::NestedRepo));
 }
 
 fn merge_of(r: &TestRepo) -> Option<MergeState> {
@@ -390,14 +396,14 @@ fn merge_of(r: &TestRepo) -> Option<MergeState> {
 #[test]
 fn merge_state_reported_past_removal_blocker() {
     let r = TestRepo::new();
-    r.write(".gitignore", "*.key\n");
+    r.write(".gitignore", ".env\n");
     r.commit("ignore");
     let wt = feat_worktree(&r);
     merge_feat(&r);
-    fs::write(wt.join("secret.key"), "k").unwrap();
+    fs::write(wt.join(".env"), "k").unwrap();
     let p = project(&r);
     let a = assess(&p, linked(&p), &Config::default(), now());
-    assert_eq!(a.verdict, Verdict::Kept(Blocker::IgnoredFiles));
+    assert_eq!(a.verdict, Verdict::Kept(Blocker::EnvFile));
     assert_eq!(a.merge, Some(MergeState::Merged));
 }
 

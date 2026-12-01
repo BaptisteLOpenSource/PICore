@@ -115,6 +115,22 @@ function Info(props: { data: DetailData }) {
                       </Show>
                     </ul>
                   </Show>
+                  <Show when={verdict()?.ignored}>
+                    {(ignored) => (
+                      <details class="font-mono text-[12px] text-muted">
+                        <summary class="cursor-pointer">{ignored().length} ignored</summary>
+                        <ul class="flex flex-col gap-0.5 pl-4">
+                          <For each={ignored()}>
+                            {(f) => (
+                              <li class="truncate" title={f}>
+                                {f}
+                              </li>
+                            )}
+                          </For>
+                        </ul>
+                      </details>
+                    )}
+                  </Show>
                   <Show when={verdict()?.verdict === "prunable" && verdict()}>
                     {(a) => (
                       <span class="flex items-center justify-between gap-2 text-[12px]">

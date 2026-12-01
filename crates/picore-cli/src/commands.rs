@@ -45,8 +45,13 @@ pub fn run(json: bool, quiet: bool, cmd: &Cmd) -> ExitCode {
             files,
         } => status(json, name.as_deref(), *remote, *files),
         Cmd::Pull { name } => pull_cmd(json, name),
-        Cmd::Worktrees { name } => worktrees(json, name.as_deref()),
-        Cmd::Prune { target, yes, force } => prune_cmd(json, target.as_deref(), *yes, *force),
+        Cmd::Worktrees { name, ignored } => worktrees(json, name.as_deref(), *ignored),
+        Cmd::Prune {
+            target,
+            yes,
+            force,
+            ignored,
+        } => prune_cmd(json, target.as_deref(), *yes, *force, *ignored),
         Cmd::Completions { shell } => completions(*shell),
         Cmd::Man => man(),
         Cmd::Mcp => unreachable!("main.rs dispatches mcp"),
@@ -588,11 +593,15 @@ fn status(json: bool, name: Option<&str>, remote: bool, files: bool) -> Result<E
     Ok(exit(failed))
 }
 
-fn assess_all<'a>(projects: &[&'a Project], cfg: &Config) -> Vec<(&'a Project, Assessment)> {
+fn assess_all<'a>(
+    projects: &[&'a Project],
+    cfg: &Config,
+    ignored: bool,
+) -> Vec<(&'a Project, Assessment)> {
     projects
         .iter()
         .flat_map(|p| {
-            prune::assess_project(p, cfg)
+            prune::assess_project(p, cfg, ignored)
                 .into_iter()
                 .map(move |a| (*p, a))
         })
@@ -615,19 +624,22 @@ fn print_row(r: &WorktreeRow) {
         r.assessment.verdict,
         merge.unwrap_or_default()
     );
+    for f in &r.assessment.ignored {
+        println!("\t  ignored: {f}");
+    }
 }
 
 fn unknown(a: &Assessment) -> bool {
     matches!(a.verdict, Verdict::Unknown(_))
 }
 
-fn worktrees(json: bool, name: Option<&str>) -> Result<ExitCode> {
+fn worktrees(json: bool, name: Option<&str>, ignored: bool) -> Result<ExitCode> {
     let Loaded { cfg, projects } = load()?;
     let selected: Vec<&Project> = match name {
         Some(q) => vec![target(json, &projects, q)?.project],
         None => projects.iter().collect(),
     };
-    let assessed = assess_all(&selected, &cfg);
+    let assessed = assess_all(&selected, &cfg, ignored);
     let rows: Vec<WorktreeRow> = assessed
         .iter()
         .map(|(p, a)| WorktreeRow {
@@ -659,10 +671,16 @@ struct PruneReport<'a> {
     containers: Vec<PathBuf>,
 }
 
-fn prune_cmd(json: bool, target: Option<&str>, yes: bool, force: bool) -> Result<ExitCode> {
+fn prune_cmd(
+    json: bool,
+    target: Option<&str>,
+    yes: bool,
+    force: bool,
+    ignored: bool,
+) -> Result<ExitCode> {
     let Loaded { cfg, projects } = load()?;
     let all: Vec<&Project> = projects.iter().collect();
-    let assessed = assess_all(&all, &cfg);
+    let assessed = assess_all(&all, &cfg, ignored);
     let picked: Vec<(&Project, Assessment)> = match target {
         // Unknown rows are listed so a failed assessment is never silent.
         None => assessed

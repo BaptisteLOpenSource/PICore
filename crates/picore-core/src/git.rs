@@ -379,6 +379,26 @@ pub fn ignored_files(work_tree: &Path) -> Result<Vec<PathBuf>> {
         .collect())
 }
 
+/// Display list: ignored dirs collapsed (`node_modules/`), relative paths.
+pub fn ignored_entries(work_tree: &Path) -> Result<Vec<String>> {
+    let out = git(
+        work_tree,
+        &[
+            "ls-files",
+            "-z",
+            "--others",
+            "--ignored",
+            "--exclude-standard",
+            "--directory",
+        ],
+    )?;
+    Ok(out
+        .split('\0')
+        .filter(|f| !f.is_empty())
+        .map(str::to_owned)
+        .collect())
+}
+
 pub fn is_env_file(path: &Path) -> bool {
     path.file_name()
         .is_some_and(|n| n.to_string_lossy().starts_with(".env"))

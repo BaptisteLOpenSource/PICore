@@ -11,23 +11,6 @@ use crate::model::{Project, Worktree, project_dir};
 use crate::wtname;
 
 const DAY: i64 = 86_400;
-// Not Config ignore_dirs: a discovery setting must not widen deletion.
-const REBUILDABLE: [&str; 13] = [
-    "node_modules",
-    "target",
-    ".venv",
-    ".next",
-    "build",
-    "dist",
-    "out",
-    ".gradle",
-    "coverage",
-    "__pycache__",
-    ".turbo",
-    ".cache",
-    ".pytest_cache",
-];
-
 // JSON: `{"verdict":"kept","reason":"changes"}`, documented in README.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "verdict", content = "reason", rename_all = "snake_case")]
@@ -53,7 +36,7 @@ pub enum Blocker {
     Locked,
     Changes,
     EnvFile,
-    IgnoredFiles,
+    NestedRepo,
     NotMerged,
     Fresh,
     NoDefaultBranch,
@@ -82,6 +65,9 @@ pub struct Assessment {
     /// None: main, missing dir, unborn branch, no default branch, or git failed.
     pub merge: Option<MergeState>,
     pub stale: bool,
+    /// Ignored entries, dirs collapsed. Filled only on request.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ignored: Vec<String>,
 }
 
 pub fn assess(p: &Project, wt: &Worktree, cfg: &Config, now: i64) -> Assessment {
@@ -98,6 +84,7 @@ pub fn assess(p: &Project, wt: &Worktree, cfg: &Config, now: i64) -> Assessment 
         verdict: verdict(wt, &merge).unwrap_or_else(|e| Verdict::Unknown(e.to_string())),
         merge: merge.ok().flatten().map(|(m, _)| m),
         stale,
+        ignored: Vec::new(),
     }
 }
 
@@ -139,13 +126,20 @@ fn merge_state(repo: &Path, head: &str) -> Result<Option<(MergeState, bool)>> {
 }
 
 /// Every Worktree of `p`, main included, assessed now.
-pub fn assess_project(p: &Project, cfg: &Config) -> Vec<Assessment> {
+/// `with_ignored`: list each linked Worktree's ignored entries.
+pub fn assess_project(p: &Project, cfg: &Config, with_ignored: bool) -> Vec<Assessment> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64);
     p.worktrees
         .iter()
-        .map(|wt| assess(p, wt, cfg, now))
+        .map(|wt| {
+            let mut a = assess(p, wt, cfg, now);
+            if with_ignored && !wt.is_main {
+                a.ignored = git::ignored_entries(&wt.path).unwrap_or_default();
+            }
+            a
+        })
         .collect()
 }
 
@@ -169,20 +163,12 @@ fn verdict(wt: &Worktree, merge: &Result<Option<(MergeState, bool)>>) -> Result<
     if ignored.iter().any(|p| git::is_env_file(p)) {
         return Ok(Verdict::Kept(Blocker::EnvFile));
     }
-    // Any enclosing dir counts: build output nests (android/app/build).
-    // ls-files lists a nested repo as its dir: its commits are not rebuildable.
-    let blocking = ignored.iter().any(|p| {
-        if p.join(".git").symlink_metadata().is_ok() {
-            return true;
-        }
-        let dirs = p.strip_prefix(&wt.path).ok().and_then(Path::parent);
-        !dirs.is_some_and(|d| {
-            d.components()
-                .any(|c| REBUILDABLE.iter().any(|r| c.as_os_str() == *r))
-        })
-    });
-    if blocking {
-        return Ok(Verdict::Kept(Blocker::IgnoredFiles));
+    // Other ignored files go; a nested repo may hold unpushed commits.
+    if ignored
+        .iter()
+        .any(|p| p.join(".git").symlink_metadata().is_ok())
+    {
+        return Ok(Verdict::Kept(Blocker::NestedRepo));
     }
     // Unborn worktree has no tip: nothing to merge, so it stays.
     if wt.head.is_none() {
