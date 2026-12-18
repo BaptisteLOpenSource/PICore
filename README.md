@@ -145,9 +145,9 @@ Scan Root was removed.
 `picore gui` launches the `picore-gui` binary from the GUI bundle, detached, and returns at once.
 
 `picore prune --yes` removes only Prunable Worktrees: clean, and whose branch content is already in
-`origin/<default>` or `origin/dev` (merged or squash-merged; fetch first). Ignored files block unless
-they sit under a rebuildable dir (`node_modules`, `target`, `build`, `dist`, `.next`...); `.env*`
-always blocks. A Fresh Worktree (no commit since it was added) is kept. A kept Worktree (unmerged,
+`origin/<default>` or `origin/dev` (merged or squash-merged; fetch first). Ignored files are removed
+with it; only `.env*` and a nested git repo block. `--ignored` (on `worktrees` and `prune`) lists
+them, dirs collapsed; the GUI shows them per Worktree. A Fresh Worktree (no commit since it was added) is kept. A kept Worktree (unmerged,
 local changes) is removed only when you name it by path and pass `--force`. Main and locked
 Worktrees are never removed. An empty `<Project>.worktrees/` dir left behind is removed too.
 
@@ -182,7 +182,8 @@ Success is `{"schema":1,"data":...}`. `null` always means unknown, never zero or
   A Row is `{"path","branch","dirty","ahead","behind","upstream","error"}`: `ahead`/`behind` are
   `null` without an upstream; when git fails or the directory is gone, `error` says why and the
   counts are `null`.
-- `worktrees`: `[{"project","path","branch","verdict","reason","merge","stale"}]`.
+- `worktrees`: `[{"project","path","branch","verdict","reason","merge","stale"}]`, plus
+  `"ignored":[...]` with `--ignored` when not empty.
   `merge` (null on main or missing): `merged` (in `origin/<default>` or `origin/dev`),
   `merged_local` (only in local `<default>`/`dev`, not pushed), `unmerged`, `conflicts` (would
   conflict with dev). Computed even when another reason keeps the Worktree. `prune` wraps the same
@@ -192,7 +193,7 @@ Success is `{"schema":1,"data":...}`. `null` always means unknown, never zero or
 | `verdict` | `reason` |
 |---|---|
 | `prunable` | `missing`, `merged` |
-| `kept` | `main`, `detached`, `locked`, `changes`, `env_file`, `ignored_files`, `not_merged`, `fresh`, `no_default_branch` |
+| `kept` | `main`, `detached`, `locked`, `changes`, `env_file`, `nested_repo`, `not_merged`, `fresh`, `no_default_branch` |
 | `unknown` | the git error; never removed, exit code `1` |
 
 ## MCP

@@ -135,7 +135,7 @@ impl Server {
 
     pub fn list_worktrees(&self, project: &str) -> Result<Vec<Assessment>> {
         let (p, _) = self.lookup(project)?;
-        Ok(prune::assess_project(&p, &self.cfg()))
+        Ok(prune::assess_project(&p, &self.cfg(), false))
     }
 
     pub fn get_health(&self, project: Option<&str>) -> Result<Value> {

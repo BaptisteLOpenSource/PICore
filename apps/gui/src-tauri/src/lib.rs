@@ -104,7 +104,7 @@ pub fn detail(paths: &Paths, id: PathBuf) -> Result<Detail, String> {
     Ok(Detail {
         context: context::context(project, &view::of(project, &all, &cfg)).map_err(err)?,
         health: health::project_health(project, false),
-        prune: prune::assess_project(project, &cfg),
+        prune: prune::assess_project(project, &cfg, true),
     })
 }
 

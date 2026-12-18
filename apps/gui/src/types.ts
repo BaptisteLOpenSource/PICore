@@ -85,6 +85,8 @@ export type Assessment = {
   reason: string;
   merge: "merged" | "merged_local" | "unmerged" | "conflicts" | null;
   stale: boolean;
+  // Absent when none.
+  ignored?: string[];
 };
 
 export type Detail = {
